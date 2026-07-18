@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Войти через Shubka ID</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --brand: #6C63FF;
+      --brand-2: #8B5CF6;
+      --brand-dark: #4F46E5;
+      --brand-glow: rgba(108,99,255,0.3);
+      --danger: #F43F5E;
+      --text: #0D0C1D;
+      --text-muted: #6B7280;
+      --border: rgba(255,255,255,0.12);
+    }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #0F0E1A 0%, #1a1040 45%, #2d1b69 100%);
+      -webkit-font-smoothing: antialiased;
+      position: relative; overflow: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(108,99,255,0.2) 0%, transparent 70%);
+      top: -120px; right: -80px; pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      width: 350px; height: 350px;
+      background: radial-gradient(circle, rgba(139,92,246,0.15) 0%, transparent 70%);
+      bottom: -60px; left: -60px; pointer-events: none;
+    }
+
+    .widget {
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 24px;
+      width: 100%; max-width: 400px;
+      padding: 36px 32px;
+      margin: 16px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+      position: relative; z-index: 1;
+      animation: fadeUp .4s cubic-bezier(.16,1,.3,1);
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform: translateY(18px) scale(.98); }
+      to { opacity:1; transform: none; }
+    }
+
+    /* Loading */
+    .loading-screen { text-align: center; padding: 28px 0; }
+    .spinner-ring {
+      width: 40px; height: 40px; margin: 0 auto 16px;
+      border: 3px solid rgba(255,255,255,0.1);
+      border-top-color: var(--brand);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-size: 14px; color: rgba(255,255,255,0.45); font-weight: 500; }
+
+    /* Error screen */
+    .error-screen { display: none; text-align: center; padding: 20px 0; }
+    .error-icon { font-size: 44px; margin-bottom: 14px; }
+    .error-title { font-size: 16px; font-weight: 700; color: #FCA5A5; margin-bottom: 6px; }
+    .error-body { font-size: 13px; color: rgba(255,255,255,0.4); line-height: 1.6; }
+
+    /* Brand */
+    .brand { display: none; text-align: center; margin-bottom: 28px; }
+    .brand-logo-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; }
+    .brand-icon {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; font-weight: 800; color: #fff;
+      box-shadow: 0 6px 24px var(--brand-glow);
+    }
+    .brand-name { font-size: 22px; font-weight: 800; color: #fff; }
+    .brand-name span { color: #A78BFA; }
+
+    .app-badge {
+      display: inline-block;
+      background: rgba(108,99,255,0.18);
+      border: 1px solid rgba(108,99,255,0.35);
+      border-radius: 10px; padding: 10px 16px;
+      font-size: 13px; color: rgba(255,255,255,0.7);
+      line-height: 1.4;
+    }
+    .app-badge strong { display: block; font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 2px; }
+
+    /* Auth area */
+    .auth-area { display: none; }
+
+    .tab-bar {
+      display: flex;
+      background: rgba(255,255,255,0.06);
+      border-radius: 10px; padding: 3px;
+      margin-bottom: 22px;
+    }
+    .tab-btn {
+      flex: 1; padding: 9px; background: none; border: none; cursor: pointer;
+      font-size: 13px; color: rgba(255,255,255,0.45); font-weight: 600;
+      border-radius: 8px; transition: all .2s; font-family: inherit;
+    }
+    .tab-btn.active { background: rgba(255,255,255,0.11); color: #fff; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block; font-size: 11px; font-weight: 700;
+      margin-bottom: 6px; color: rgba(255,255,255,0.4);
+      letter-spacing: .6px; text-transform: uppercase;
+    }
+    .form-input {
+      width: 100%; padding: 11px 14px;
+      background: rgba(255,255,255,0.07);
+      border: 1.5px solid rgba(255,255,255,0.1);
+      border-radius: 10px; font-size: 14px; color: #fff;
+      outline: none; transition: all .2s; font-family: inherit;
+    }
+    .form-input::placeholder { color: rgba(255,255,255,0.25); }
+    .form-input:focus {
+      border-color: var(--brand);
+      background: rgba(255,255,255,0.1);
+      box-shadow: 0 0 0 3px rgba(108,99,255,0.2);
+    }
+
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 12px 18px; border: none; border-radius: 10px;
+      font-size: 14px; font-weight: 700; cursor: pointer; transition: all .2s;
+      margin-top: 6px; font-family: inherit;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(108,99,255,0.4);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(108,99,255,0.5); }
+    .btn-primary:active { transform: none; }
+    .btn-primary:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+
+    .auth-error {
+      background: rgba(244,63,94,0.15);
+      border: 1px solid rgba(244,63,94,0.25);
+      color: #FCA5A5;
+      border-radius: 9px; padding: 10px 13px;
+      font-size: 13px; margin-bottom: 14px; text-align: center; line-height: 1.4;
+    }
+
+    /* Success */
+    .success-screen {
+      display: none; text-align: center; padding: 10px 0;
+      animation: fadeUp .35s cubic-bezier(.16,1,.3,1);
+    }
+    .success-avatar {
+      width: 76px; height: 76px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: #fff; font-size: 30px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 16px; overflow: hidden;
+      border: 3px solid rgba(108,99,255,0.4);
+      box-shadow: 0 8px 28px var(--brand-glow);
+    }
+    .success-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .success-check {
+      width: 56px; height: 56px; margin: 0 auto 16px;
+      background: linear-gradient(135deg, #10B981, #059669);
+      border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-size: 26px; box-shadow: 0 6px 20px rgba(16,185,129,0.4);
+    }
+    .success-name { font-size: 20px; font-weight: 800; color: #fff; margin-bottom: 6px; }
+    .success-sub { font-size: 13px; color: rgba(255,255,255,0.45); line-height: 1.6; }
+
+    .privacy {
+      font-size: 11px; color: rgba(255,255,255,0.3);
+      text-align: center; margin-top: 18px; line-height: 1.6;
+    }
+
+    .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+  </style>
+</head>
+<body>
+<div class="widget">
+
+  <!-- LOADING -->
+  <div class="loading-screen" id="loading-screen">
+    <div class="spinner-ring"></div>
+    <div class="loading-text">Загружаем данные приложения...</div>
+  </div>
+
+  <!-- ERROR -->
+  <div class="error-screen" id="error-screen">
+    <div class="error-icon">⚠️</div>
+    <div class="error-title">Приложение не найдено</div>
+    <div class="error-body" id="error-screen-msg">Проверьте ID приложения в ссылке</div>
+  </div>
+
+  <!-- BRAND -->
+  <div class="brand" id="brand-area">
+    <div class="brand-logo-row">
+      <div class="brand-icon">Ш</div>
+      <div class="brand-name">Shubka <span>ID</span></div>
+    </div>
+    <div class="app-badge">
+      <strong id="app-name-display">Приложение</strong>
+      запрашивает вход через Shubka ID
+    </div>
+  </div>
+
+  <!-- AUTH AREA -->
+  <div class="auth-area" id="auth-area">
+
+    <div class="auth-error" id="auth-error" style="display:none"></div>
+
+    <div class="tab-bar" id="tab-bar">
+      <button class="tab-btn active" id="tab-login" onclick="switchTab('login')">Войти</button>
+      <button class="tab-btn" id="tab-register" onclick="switchTab('register')">Регистрация</button>
+    </div>
+
+    <form id="login-form" onsubmit="doLogin(event)">
+      <div class="form-group">
+        <label>Email</label>
+        <input class="form-input" type="email" id="login-email" placeholder="example@mail.ru" required autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label>Пароль</label>
+        <input class="form-input" type="password" id="login-pass" placeholder="••••••••" required autocomplete="current-password" />
+      </div>
+      <button class="btn btn-primary" type="submit" id="login-btn">
+        <span id="login-btn-txt">Войти в аккаунт</span>
+      </button>
+    </form>
+
+    <form id="register-form" style="display:none" onsubmit="doRegister(event)">
+      <div class="form-group">
+        <label>Имя</label>
+        <input class="form-input" type="text" id="reg-name" placeholder="Ваше имя" required />
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input class="form-input" type="email" id="reg-email" placeholder="example@mail.ru" required autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label>Пароль</label>
+        <input class="form-input" type="password" id="reg-pass" placeholder="Минимум 6 символов" required minlength="6" autocomplete="new-password" />
+      </div>
+      <button class="btn btn-primary" type="submit" id="register-btn">
+        <span id="register-btn-txt">Создать аккаунт</span>
+      </button>
+    </form>
+
+    <!-- SUCCESS -->
+    <div class="success-screen" id="success-screen">
+      <div class="success-check">✓</div>
+      <div class="success-avatar" id="suc-avatar" style="display:none"></div>
+      <div class="success-name" id="suc-name">—</div>
+      <div class="success-sub">Вход выполнен. Данные переданы в приложение.<br>Окно закроется автоматически.</div>
+    </div>
+
+    <div class="privacy">
+      Войдя, вы разрешаете передачу имени, email и аватара<br>в <span id="app-name-inline">приложение</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── SHUBKA ID FIREBASE ──
+const shubkaConfig = {
+  apiKey: "AIzaSyC4OhjGiCKsrbEMpchcA6N7k_qP77_L92s",
+  authDomain: "shubkaid.firebaseapp.com",
+  projectId: "shubkaid",
+  storageBucket: "shubkaid.firebasestorage.app",
+  messagingSenderId: "312890108968",
+  appId: "1:312890108968:web:2be0bd177dc0eb1552191d"
+};
+const shubkaApp = firebase.initializeApp(shubkaConfig, 'shubka');
+const shubkaAuth = firebase.app('shubka').auth();
+const shubkaDb = firebase.app('shubka').firestore();
+
+// ── URL PARAMS ──
+const params = new URLSearchParams(location.search);
+const appIdParam = params.get('id') || '';
+const appNameParam = params.get('app') || '';
+const configB64Param = params.get('config') || '';
+
+let appName = 'Приложение';
+let clientDb = null;
+
+function initClientFirebase(cfg) {
+  try {
+    const clientApp = firebase.initializeApp(cfg, 'client');
+    clientDb = firebase.app('client').firestore();
+  } catch(e) { console.warn('Client Firebase init failed:', e); }
+}
+
+function showAuthUI(name) {
+  appName = name;
+  document.getElementById('app-name-display').textContent = name;
+  document.getElementById('app-name-inline').textContent = name;
+  document.title = `Войти — ${name}`;
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('brand-area').style.display = 'block';
+  document.getElementById('auth-area').style.display = 'block';
+}
+
+function showErrorScreen(msg) {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('error-screen').style.display = 'block';
+  document.getElementById('error-screen-msg').textContent = msg;
+}
+
+// We no longer read Firestore BEFORE login — that caused permission errors.
+// Instead we show the app name from the URL param immediately, and read
+// the full app config (firebaseConfig, icon) AFTER the user authenticates.
+(async function init() {
+  if (appIdParam || appNameParam || configB64Param) {
+    if (configB64Param) {
+      try { initClientFirebase(JSON.parse(atob(configB64Param))); } catch(e) {}
+    }
+    showAuthUI(appNameParam || 'Приложение');
+  } else {
+    showAuthUI('Shubka ID');
+  }
+})();
+
+// ── SHUBKA KEY ──
+function generateShubkaKey(user) {
+  return `shubka_id:${user.uid}:${(user.refreshToken||'notoken').slice(0,32)}:${Date.now()}`;
+}
+function getOrCreateKey(user) {
+  const stored = localStorage.getItem('shubka_id_key');
+  if (stored && stored.includes(user.uid)) return stored;
+  const key = generateShubkaKey(user);
+  localStorage.setItem('shubka_id_key', key);
+  return key;
+}
+
+// ── AUTH ──
+function switchTab(tab) {
+  document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
+  document.getElementById('register-form').style.display = tab === 'register' ? 'block' : 'none';
+  document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+  document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+  document.getElementById('auth-error').style.display = 'none';
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg; el.style.display = 'block';
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  document.getElementById('auth-error').style.display = 'none';
+  setLoading('login', true);
+  try {
+    const cred = await shubkaAuth.signInWithEmailAndPassword(
+      document.getElementById('login-email').value,
+      document.getElementById('login-pass').value
+    );
+    await onAuthSuccess(cred.user);
+  } catch(err) {
+    showAuthError(firebaseErrorMsg(err.code));
+    setLoading('login', false);
+  }
+}
+
+async function doRegister(e) {
+  e.preventDefault();
+  document.getElementById('auth-error').style.display = 'none';
+  setLoading('register', true);
+  const name = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value;
+  const pass = document.getElementById('reg-pass').value;
+  try {
+    const cred = await shubkaAuth.createUserWithEmailAndPassword(email, pass);
+    await cred.user.updateProfile({ displayName: name });
+    await shubkaDb.collection('users').doc(cred.user.uid).set({
+      uid: cred.user.uid, email, displayName: name,
+      photoBase64: null, phone: null, birthday: null,
+      bio: null, username: null, gender: null,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    await onAuthSuccess(cred.user);
+  } catch(err) {
+    showAuthError(firebaseErrorMsg(err.code));
+    setLoading('register', false);
+  }
+}
+
+async function onAuthSuccess(user) {
+  let profile = {};
+  try {
+    const snap = await shubkaDb.collection('users').doc(user.uid).get();
+    if (snap.exists) profile = snap.data();
+  } catch(e) {}
+
+  // User is now authenticated — safely read the client app config from Firestore
+  if (appIdParam) {
+    try {
+      const appSnap = await shubkaDb.collection('apps').doc(appIdParam).get();
+      if (appSnap.exists) {
+        const appData = appSnap.data();
+        if (appData.name) appName = appData.name;
+        if (appData.firebaseConfig && !clientDb) initClientFirebase(appData.firebaseConfig);
+      }
+    } catch(e) { /* client sync is optional — skip silently */ }
+  }
+
+  const shubkaKey = getOrCreateKey(user);
+  const account = {
+    uid: user.uid, email: user.email,
+    displayName: profile.displayName || user.displayName || '',
+    photoBase64: profile.photoBase64 || null,
+    phone: profile.phone || '',
+    username: profile.username || '',
+    shubkaKey, issuedAt: Date.now(), lastRefreshed: Date.now()
+  };
+  localStorage.setItem('shubka_id_account', JSON.stringify(account));
+  localStorage.setItem('shubka_id_key', shubkaKey);
+
+  if (clientDb) {
+    try {
+      await clientDb.collection('users').doc(user.uid).set({
+        uid: user.uid, email: user.email,
+        displayName: account.displayName,
+        photoBase64: account.photoBase64,
+        phone: account.phone, shubkaKey,
+        syncedFrom: 'shubka_id',
+        syncedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+    } catch(e) {}
+  }
+
+  showSuccess(account);
+  const message = { type: 'shubka-auth', success: true, account, appName };
+  if (window.opener) {
+    window.opener.postMessage(message, '*');
+    setTimeout(() => window.close(), 2800);
+  } else if (window.parent !== window) {
+    window.parent.postMessage(message, '*');
+  }
+}
+
+function showSuccess(account) {
+  document.getElementById('login-form').style.display = 'none';
+  document.getElementById('register-form').style.display = 'none';
+  document.getElementById('tab-bar').style.display = 'none';
+  document.getElementById('auth-error').style.display = 'none';
+
+  const sc = document.getElementById('success-screen');
+  sc.style.display = 'block';
+  document.getElementById('suc-name').textContent = account.displayName || account.email;
+
+  if (account.photoBase64) {
+    const av = document.getElementById('suc-avatar');
+    av.innerHTML = `<img src="${account.photoBase64}" alt="avatar" />`;
+    av.style.display = 'flex';
+    document.querySelector('.success-check').style.display = 'none';
+  }
+}
+
+function setLoading(form, loading) {
+  if (form === 'login') {
+    document.getElementById('login-btn').disabled = loading;
+    document.getElementById('login-btn-txt').innerHTML = loading ? '<div class="spinner"></div>' : 'Войти в аккаунт';
+  } else {
+    document.getElementById('register-btn').disabled = loading;
+    document.getElementById('register-btn-txt').innerHTML = loading ? '<div class="spinner"></div>' : 'Создать аккаунт';
+  }
+}
+
+function firebaseErrorMsg(code) {
+  const map = {
+    'auth/invalid-email': 'Неверный формат email',
+    'auth/user-not-found': 'Пользователь не найден',
+    'auth/wrong-password': 'Неверный пароль',
+    'auth/invalid-credential': 'Неверный email или пароль',
+    'auth/email-already-in-use': 'Этот email уже зарегистрирован',
+    'auth/weak-password': 'Пароль слишком простой (минимум 6 символов)',
+    'auth/too-many-requests': 'Слишком много попыток. Подождите',
+    'auth/network-request-failed': 'Ошибка сети'
+  };
+  return map[code] || 'Ошибка: ' + code;
+}
+</script>
+</body>
+</html>
